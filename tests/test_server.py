@@ -45,12 +45,16 @@ class CivicFlowHTTPTests(unittest.TestCase):
         return response.status, response.read(), response.headers
 
     def test_local_static_health_demo_session_and_role_filtered_state(self) -> None:
-        status, body, _ = self.request("/api/health")
+        status, body, headers = self.request("/api/health")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {"ok": True, "database": "sqlite"})
-        status, body, _ = self.request("/")
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertEqual(headers["Referrer-Policy"], "strict-origin-when-cross-origin")
+        status, body, headers = self.request("/")
         self.assertEqual(status, 200)
         self.assertIn(b"CivicFlow", body)
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         status, body, _ = self.request("/api/state")
         self.assertEqual(status, 401)
         status, body, headers = self.request(

@@ -427,6 +427,7 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(payload)))
+        self._security_headers()
         self.end_headers()
         self.wfile.write(payload)
 
@@ -439,8 +440,14 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", self.pending_cookie)
             del self.pending_cookie
         self.send_header("Content-Length", str(len(encoded)))
+        self._security_headers()
         self.end_headers()
         self.wfile.write(encoded)
+
+    def _security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
 
     def _domain_error(self, error: DomainError) -> None:
         self._json(error.status, {"error": error.message})
