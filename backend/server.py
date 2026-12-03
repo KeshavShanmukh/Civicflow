@@ -90,6 +90,7 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/csv; charset=utf-8")
             self.send_header("Content-Disposition", 'attachment; filename="civicflow-reports.csv"')
             self.send_header("Content-Length", str(len(payload)))
+            self._security_headers()
             self.end_headers()
             self.wfile.write(payload)
             return
