@@ -280,7 +280,10 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
                 self.platform.set_role(user, str(body.get("userId", "")), str(body.get("role", "")))
                 return self._json(HTTPStatus.OK, {"ok": True})
             if route == "/api/admin/users/lock":
-                self.platform.set_account_lock(user, str(body.get("userId", "")), bool(body.get("locked", True)), int(body.get("minutes", 60)))
+                locked = body.get("locked", True)
+                if not isinstance(locked, bool):
+                    raise DomainError("locked must be a boolean.")
+                self.platform.set_account_lock(user, str(body.get("userId", "")), locked, int(body.get("minutes", 60)))
                 return self._json(HTTPStatus.OK, {"ok": True})
             if route == "/api/admin/departments/update":
                 return self._json(HTTPStatus.OK, self.platform.update_department(user, str(body.get("department", "")), body))
