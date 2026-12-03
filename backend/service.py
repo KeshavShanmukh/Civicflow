@@ -759,8 +759,15 @@ class CivicFlowService:
         writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         for report in state["reports"]:
-            writer.writerow(report)
+            writer.writerow({
+                key: self._spreadsheet_safe(value) for key, value in report.items()
+            })
         return output.getvalue()
+
+    def _spreadsheet_safe(self, value: Any) -> Any:
+        if isinstance(value, str) and value.lstrip()[:1] in {"=", "+", "-", "@"}:
+            return "'" + value
+        return value
 
     def _manager_can_manage_report(self, user: dict, report) -> None:
         if user["role"] == "supervisor" and user["department"] and report["department"] != user["department"]:
