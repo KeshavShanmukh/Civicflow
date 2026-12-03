@@ -227,7 +227,7 @@ class CivicFlowService:
                 rows = connection.execute(
                     "SELECT * FROM reports ORDER BY priority DESC, created_at DESC"
                 ).fetchall()
-            reports = [self._serialize_report(connection, row) for row in rows]
+            reports = self._serialize_reports(connection, rows)
             department_rows = connection.execute(
                 "SELECT name, description, icon, sla_hours FROM departments WHERE active=1 ORDER BY name"
             ).fetchall()
@@ -329,12 +329,25 @@ class CivicFlowService:
             "department_created": "▦", "staff_created": "♙",
         }.get(action, "✓")
 
-    def _serialize_report(self, connection, row) -> dict:
-        events = connection.execute(
-            """SELECT status, actor, note, created_at FROM report_events
-               WHERE report_id=? ORDER BY created_at, id""",
-            (row["id"],),
-        ).fetchall()
+    def _serialize_reports(self, connection, rows) -> list[dict]:
+        report_ids = [row["id"] for row in rows]
+        events_by_report = {report_id: [] for report_id in report_ids}
+        for offset in range(0, len(report_ids), 500):
+            batch = report_ids[offset:offset + 500]
+            placeholders = ",".join("?" for _ in batch)
+            events = connection.execute(
+                f"""SELECT report_id, status, actor, note, created_at FROM report_events
+                    WHERE report_id IN ({placeholders})
+                    ORDER BY report_id, created_at, id""",
+                batch,
+            ).fetchall()
+            for event in events:
+                events_by_report[event["report_id"]].append(event)
+        return [
+            self._serialize_report(row, events_by_report[row["id"]]) for row in rows
+        ]
+
+    def _serialize_report(self, row, events) -> dict:
         feedback = None
         if row["feedback_rating"] is not None:
             feedback = {
