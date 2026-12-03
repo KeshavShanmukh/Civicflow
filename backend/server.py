@@ -183,8 +183,8 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
                 self.platform.verify_account(str(body.get("token", "")))
                 return self._json(HTTPStatus.OK, {"ok": True})
             if route == "/api/auth/password-reset/request":
-                token = self.platform.issue_password_reset(str(body.get("email", "")))
-                return self._json(HTTPStatus.OK, {"requested": True, "token": token})
+                self.platform.issue_password_reset(str(body.get("email", "")))
+                return self._json(HTTPStatus.OK, {"requested": True})
             if route == "/api/auth/password-reset/confirm":
                 self.platform.reset_password(str(body.get("token", "")), str(body.get("password", "")))
                 return self._json(HTTPStatus.OK, {"ok": True})
