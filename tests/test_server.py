@@ -72,6 +72,14 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_invalid_work_order_pagination_returns_bad_request(self) -> None:
+        self.request("/api/auth/demo", "POST", {"role": "admin"})
+
+        status, body, _ = self.request("/api/work-orders?page=invalid")
+
+        self.assertEqual(status, 400)
+        self.assertIn("Page must be a whole number.", json.loads(body)["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

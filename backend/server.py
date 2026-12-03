@@ -122,8 +122,8 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             try:
                 from urllib.parse import parse_qs
                 params = parse_qs(urlsplit(self.path).query)
-                page = int(params.get("page", [1])[0])
-                size = int(params.get("pageSize", [25])[0])
+                page = self._integer(params.get("page", ["1"])[0], "Page")
+                size = self._integer(params.get("pageSize", ["25"])[0], "Page size")
                 return self._json(HTTPStatus.OK, self.platform.list_work_orders(user, params.get("status", [None])[0], params.get("department", [None])[0], params.get("workerId", [None])[0], page, size))
             except DomainError as error:
                 return self._domain_error(error)
