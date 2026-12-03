@@ -79,6 +79,34 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(attachment["reportId"], report_id)
         self.assertEqual(len(self.platform.attachments(self.citizen, report_id)), 1)
 
+    def test_report_cancellation_checks_role_and_department(self):
+        road_report = self.core.create_report(self.citizen, {
+            "category": "Pothole",
+            "description": "A deep pothole blocks the main crossing near this school.",
+            "location": "Cancellation Road 11",
+        })["reportId"]
+        with self.assertRaises(DomainError) as denied:
+            self.platform.cancel_report(self.worker, road_report)
+        self.assertEqual(denied.exception.status, 403)
+
+        electrical_report = self.core.create_report(self.citizen, {
+            "category": "Streetlight",
+            "description": "A streetlight is broken near this public crossing.",
+            "location": "Electrical Avenue",
+        })["reportId"]
+        with self.assertRaises(DomainError) as denied:
+            self.platform.cancel_report(self.manager, electrical_report)
+        self.assertEqual(denied.exception.status, 403)
+
+        self.platform.cancel_report(self.citizen, road_report, "Duplicate entry.")
+        self.assertEqual(
+            next(
+                report for report in self.core.state(self.citizen)["reports"]
+                if report["id"] == road_report
+            )["status"],
+            "Cancelled",
+        )
+
     def test_duplicate_group_verification_and_merge(self):
         first = self.core.create_report(self.citizen, {"category": "Pothole", "description": "Deep pothole outside the school crossing is forcing traffic to swerve.", "location": "Civic Road"})
         second = self.core.create_report(self.citizen, {"category": "Pothole", "description": "A deep pothole outside the school crossing makes cars swerve.", "location": "Civic Road"})

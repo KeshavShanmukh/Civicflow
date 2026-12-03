@@ -654,6 +654,8 @@ class CivicFlowPlatform:
             report = self._report(connection, report_id)
             if actor["role"] == "citizen" and report["citizen_id"] != actor["id"]:
                 raise DomainError("You can only cancel your own reports.", 403)
+            if actor["role"] != "citizen":
+                self._can_manage_report(actor, report)
             if report["status"] in ("Resolved", "Cancelled"):
                 raise DomainError("This report cannot be cancelled.", 409)
             connection.execute("UPDATE reports SET status='Cancelled' WHERE id=?", (report_id,))
