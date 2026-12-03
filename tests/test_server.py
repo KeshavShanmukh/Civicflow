@@ -72,6 +72,23 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_numeric_api_fields_reject_json_booleans(self) -> None:
+        status, _, _ = self.request("/api/auth/demo", "POST", {"role": "citizen"})
+        self.assertEqual(status, 200)
+        status, body, _ = self.request(
+            "/api/intelligence/severity",
+            "POST",
+            {"description": "Broken streetlight", "affectedPeople": True},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(b"Affected people must be a whole number", body)
+        status, _, _ = self.request(
+            "/api/intelligence/severity",
+            "POST",
+            {"description": "Broken streetlight", "affectedPeople": 2},
+        )
+        self.assertEqual(status, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

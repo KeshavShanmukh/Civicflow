@@ -213,10 +213,7 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             user = self._require_session()
             if route == "/api/decisions/evaluate":
                 domain = str(body.get("domain", ""))
-                try:
-                    policy_index = int(body.get("policyIndex"))
-                except (TypeError, ValueError):
-                    raise DomainError("policyIndex must be an integer.")
+                policy_index = self._integer(body.get("policyIndex"), "policyIndex")
                 context = body.get("context", {})
                 if not isinstance(context, dict):
                     raise DomainError("context must be an object.")
@@ -262,11 +259,11 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
                 self.platform.revoke_device(user, route.rsplit("/", 1)[-1])
                 return self._json(HTTPStatus.OK, {"ok": True})
             if route == "/api/reports/search/duplicates":
-                return self._json(HTTPStatus.OK, {"candidates": self.platform.scan_duplicate_candidates(user, body.get("reportId"), int(body.get("limit", 100)))})
+                return self._json(HTTPStatus.OK, {"candidates": self.platform.scan_duplicate_candidates(user, body.get("reportId"), self._integer(body.get("limit", 100), "Duplicate scan limit"))})
             if route == "/api/reports/comments":
                 return self._json(HTTPStatus.CREATED, self.platform.add_comment(user, str(body.get("reportId", "")), str(body.get("body", ""))))
             if route == "/api/work-orders":
-                result = self.platform.create_work_order(user, str(body.get("reportId", "")), str(body.get("instructions", "")), int(body.get("estimatedMinutes", 60)), body.get("scheduledStart"), body.get("scheduledEnd"))
+                result = self.platform.create_work_order(user, str(body.get("reportId", "")), str(body.get("instructions", "")), self._integer(body.get("estimatedMinutes", 60), "Estimated minutes"), body.get("scheduledStart"), body.get("scheduledEnd"))
                 return self._json(HTTPStatus.CREATED, result)
             if route == "/api/work-orders/status":
                 result = self.platform.update_work_order_status(user, str(body.get("workOrderId", "")), str(body.get("status", "")), str(body.get("note", "")))
@@ -280,14 +277,14 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
                 self.platform.set_role(user, str(body.get("userId", "")), str(body.get("role", "")))
                 return self._json(HTTPStatus.OK, {"ok": True})
             if route == "/api/admin/users/lock":
-                self.platform.set_account_lock(user, str(body.get("userId", "")), bool(body.get("locked", True)), int(body.get("minutes", 60)))
+                self.platform.set_account_lock(user, str(body.get("userId", "")), bool(body.get("locked", True)), self._integer(body.get("minutes", 60), "Lock duration"))
                 return self._json(HTTPStatus.OK, {"ok": True})
             if route == "/api/admin/departments/update":
                 return self._json(HTTPStatus.OK, self.platform.update_department(user, str(body.get("department", "")), body))
             if route == "/api/admin/departments/categories":
                 return self._json(HTTPStatus.OK, {"categories": self.platform.set_department_categories(user, str(body.get("department", "")), body.get("categories", []))})
             if route == "/api/admin/sla":
-                result = self.platform.configure_sla(user, str(body.get("department", "")), str(body.get("severity", "")), int(body.get("targetHours", 48)), float(body.get("warningRatio", 0.75)), int(body.get("escalationLevel", 1)))
+                result = self.platform.configure_sla(user, str(body.get("department", "")), str(body.get("severity", "")), self._integer(body.get("targetHours", 48), "Target hours"), float(body.get("warningRatio", 0.75)), self._integer(body.get("escalationLevel", 1), "Escalation level"))
                 return self._json(HTTPStatus.OK, result)
             if route == "/api/admin/system-health":
                 return self._json(HTTPStatus.OK, self.platform.system_health(user))
@@ -299,7 +296,7 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
                 result = self.platform.update_worker_availability(user, str(body.get("workerId", "")), str(body.get("status", "available")), body.get("availableFrom"), body.get("availableUntil"))
                 return self._json(HTTPStatus.OK, result)
             if route == "/api/admin/workers/leave":
-                result = self.platform.request_worker_leave(user, str(body.get("workerId", "")), int(body.get("startsAt")), int(body.get("endsAt")), str(body.get("reason", "")))
+                result = self.platform.request_worker_leave(user, str(body.get("workerId", "")), self._integer(body.get("startsAt"), "Leave start"), self._integer(body.get("endsAt"), "Leave end"), str(body.get("reason", "")))
                 return self._json(HTTPStatus.CREATED, result)
             if route == "/api/reports/update":
                 return self._json(HTTPStatus.OK, self.platform.update_report(user, str(body.get("reportId", "")), body))
@@ -313,11 +310,11 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             if route == "/api/reports/duplicates/merge":
                 return self._json(HTTPStatus.OK, self.platform.merge_duplicate_group(user, str(body.get("groupId", "")), str(body.get("primaryReportId", ""))))
             if route == "/api/analytics/snapshot":
-                return self._json(HTTPStatus.OK, self.platform.analytics_snapshot(user, str(body.get("scopeType", "city")), str(body.get("scopeId", "city")), int(body.get("periodStart")), int(body.get("periodEnd"))))
+                return self._json(HTTPStatus.OK, self.platform.analytics_snapshot(user, str(body.get("scopeType", "city")), str(body.get("scopeId", "city")), self._integer(body.get("periodStart"), "Period start"), self._integer(body.get("periodEnd"), "Period end")))
             if route == "/api/intelligence/categorize":
                 return self._json(HTTPStatus.OK, OfflineIntelligence.categorize(str(body.get("description", "")), body.get("metadata", {})))
             if route == "/api/intelligence/severity":
-                return self._json(HTTPStatus.OK, OfflineIntelligence.severity(str(body.get("description", "")), str(body.get("category", "Other")), int(body.get("affectedPeople", 0))))
+                return self._json(HTTPStatus.OK, OfflineIntelligence.severity(str(body.get("description", "")), str(body.get("category", "Other")), self._integer(body.get("affectedPeople", 0), "Affected people")))
             if route == "/api/scheduler/run":
                 if user["role"] not in {"admin", "city_admin"}:
                     raise DomainError("Only city administrators can run the scheduler.", 403)
