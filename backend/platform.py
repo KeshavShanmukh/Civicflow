@@ -1222,6 +1222,9 @@ class CivicFlowPlatform:
                 worker = connection.execute("SELECT name, department FROM users WHERE id=?", (actor["id"],)).fetchone()
             if worker is None or (report["worker"] != worker["name"] and report["department"] != worker["department"]):
                 raise DomainError("This report is outside your work scope.", 403)
+        elif role == "supervisor" and actor.get("department"):
+            if report["department"] != actor["department"]:
+                raise DomainError("This report is outside your department.", 403)
 
     def _can_manage_report(self, actor: dict, report) -> None:
         if actor.get("role") == "supervisor" and actor.get("department") and report["department"] != actor["department"]:
