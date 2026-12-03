@@ -720,16 +720,27 @@ class CivicFlowPlatform:
     def scan_duplicate_candidates(self, actor: dict, report_id: str | None = None, limit: int = 100) -> list[dict]:
         self._require_permission(actor, "report.read.department" if actor["role"] != "citizen" else "report.read.own")
         self._ensure_limit(limit)
+        scope, scope_params = self._duplicate_report_scope(actor)
         with read_connection(self.database_path) as connection:
             if report_id:
                 base = self._report(connection, report_id)
                 self._can_view_report(actor, base)
-                rows = self._duplicate_candidates_for(connection, base, limit)
+                visible = connection.execute(
+                    f"SELECT 1 FROM reports WHERE id=? AND {scope}",
+                    (report_id, *scope_params),
+                ).fetchone()
+                if visible is None:
+                    raise DomainError("This report is outside your duplicate-scan scope.", 403)
+                rows = self._duplicate_candidates_for(connection, base, limit, scope, scope_params)
             else:
+                self._require_manager(actor)
                 rows = []
-                reports = connection.execute("SELECT * FROM reports WHERE status NOT IN ('Resolved','Cancelled') ORDER BY created_at DESC LIMIT ?", (min(limit, 250),)).fetchall()
+                reports = connection.execute(
+                    f"SELECT * FROM reports WHERE status NOT IN ('Resolved','Cancelled') AND {scope} ORDER BY created_at DESC LIMIT ?",
+                    (*scope_params, min(limit, 250)),
+                ).fetchall()
                 for base in reports:
-                    for candidate in self._duplicate_candidates_for(connection, base, 10):
+                    for candidate in self._duplicate_candidates_for(connection, base, 10, scope, scope_params):
                         rows.append({"source": base["id"], **candidate})
             return rows
 
@@ -1276,8 +1287,32 @@ class CivicFlowPlatform:
             return row["department"] == actor["department"]
         return True
 
-    def _duplicate_candidates_for(self, connection, base, limit: int) -> list[dict]:
-        rows = connection.execute("SELECT id, title, description, location, latitude, longitude, category, status, created_at FROM reports WHERE id<>? AND category=? AND status NOT IN ('Resolved','Cancelled') ORDER BY created_at DESC LIMIT 500", (base["id"], base["category"])).fetchall()
+    def _duplicate_report_scope(self, actor: dict) -> tuple[str, tuple]:
+        role = actor.get("role")
+        if role == "citizen":
+            return "citizen_id=?", (actor["id"],)
+        if role == "worker":
+            with read_connection(self.database_path) as connection:
+                worker = connection.execute(
+                    "SELECT name, department FROM users WHERE id=?", (actor["id"],)
+                ).fetchone()
+            if worker is None:
+                raise DomainError("Worker identity was not found.", 403)
+            return "(worker=? OR department=?)", (worker["name"], worker["department"])
+        if role in {"supervisor", "staff", "department_admin"}:
+            department = actor.get("department")
+            if not department:
+                raise DomainError("A department is required for duplicate scanning.", 403)
+            return "department=?", (department,)
+        if role in {"admin", "city_admin"}:
+            return "1=1", ()
+        raise DomainError("Duplicate scanning is not available to this role.", 403)
+
+    def _duplicate_candidates_for(self, connection, base, limit: int, scope: str, scope_params: tuple) -> list[dict]:
+        rows = connection.execute(
+            f"SELECT id, title, description, location, latitude, longitude, category, status, created_at FROM reports WHERE id<>? AND category=? AND status NOT IN ('Resolved','Cancelled') AND {scope} ORDER BY created_at DESC LIMIT 500",
+            (base["id"], base["category"], *scope_params),
+        ).fetchall()
         output = []
         for row in rows:
             text_score = self._jaccard(tokenize(base["description"]), tokenize(row["description"]))
