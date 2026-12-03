@@ -128,6 +128,10 @@ class CivicFlowService:
             raise DomainError("You can only access reports you submitted.", 403)
         if user["role"] == "worker" and report["worker"] != user["name"]:
             raise DomainError("This report is not assigned to you.", 403)
+        if user["role"] == "staff" and (
+            not user.get("department") or report["department"] != user["department"]
+        ):
+            raise DomainError("This report is outside your department.", 403)
         if user["role"] == "supervisor" and user["department"] and report["department"] != user["department"]:
             raise DomainError("This report is outside your department.", 403)
         return report
@@ -216,6 +220,13 @@ class CivicFlowService:
                     "SELECT * FROM reports WHERE worker=? ORDER BY priority DESC, created_at DESC",
                     (user["name"],),
                 ).fetchall()
+            elif user["role"] == "staff":
+                rows = connection.execute(
+                    """SELECT * FROM reports
+                       WHERE department=?
+                       ORDER BY priority DESC, created_at DESC""",
+                    (user.get("department"),),
+                ).fetchall()
             elif user["role"] == "supervisor" and user["department"]:
                 rows = connection.execute(
                     """SELECT * FROM reports
@@ -231,11 +242,14 @@ class CivicFlowService:
             department_rows = connection.execute(
                 "SELECT name, description, icon, sla_hours FROM departments WHERE active=1 ORDER BY name"
             ).fetchall()
+            staff_department_filter = " AND s.department=?" if user["role"] == "staff" else ""
+            staff_args = (user["department"],) if staff_department_filter else ()
             staff_rows = connection.execute(
-                """SELECT s.id, s.name, s.department, s.skills_json,
+                f"""SELECT s.id, s.name, s.department, s.skills_json,
                           (SELECT COUNT(*) FROM reports r WHERE r.worker=s.name
                            AND r.status NOT IN ('Resolved', 'Cancelled')) AS active
-                   FROM staff s WHERE s.active=1 ORDER BY s.name"""
+                   FROM staff s WHERE s.active=1{staff_department_filter} ORDER BY s.name""",
+                staff_args,
             ).fetchall()
             notification_query = (
                 "SELECT * FROM notifications WHERE recipient_id IS NULL OR recipient_id=?"
@@ -258,6 +272,14 @@ class CivicFlowService:
                        WHERE entity_id IN (SELECT id FROM reports WHERE worker=?)
                        ORDER BY created_at DESC LIMIT 12""",
                     (user["name"],),
+                ).fetchall()
+            elif user["role"] == "staff":
+                activity = connection.execute(
+                    """SELECT action, entity_type, entity_id, actor_name, created_at
+                       FROM audit_log
+                       WHERE entity_id IN (SELECT id FROM reports WHERE department=?)
+                       ORDER BY created_at DESC LIMIT 12""",
+                    (user.get("department"),),
                 ).fetchall()
             elif user["role"] == "supervisor" and user["department"]:
                 activity = connection.execute(
@@ -663,7 +685,9 @@ class CivicFlowService:
     def analytics(self, user: dict) -> dict:
         self._require_role(user, MANAGER_ROLES)
         with read_connection(self.database_path) as connection:
-            if user["role"] == "supervisor" and user["department"]:
+            if user["role"] == "staff":
+                where, args = "WHERE department=?", (user.get("department"),)
+            elif user["role"] == "supervisor" and user["department"]:
                 where, args = "WHERE department=?", (user["department"],)
             else:
                 where, args = "", ()
@@ -682,7 +706,11 @@ class CivicFlowService:
                     GROUP BY d.name ORDER BY d.name""",
                 (user["department"],) if args else (),
             ).fetchall()
-            overdue_filter = " AND r.department=?" if user["role"] == "supervisor" and user["department"] else ""
+            scoped_role = user["role"] in {"supervisor", "staff"}
+            overdue_filter = (
+                " AND r.department=?" if user["role"] == "staff"
+                or (scoped_role and user["department"]) else ""
+            )
             overdue_args = (now_ms(), user["department"]) if overdue_filter else (now_ms(),)
             overdue = connection.execute(
                 f"""SELECT r.id, r.title, r.department, r.status,
@@ -725,7 +753,10 @@ class CivicFlowService:
 
     def _hotspots(self, user: dict) -> list[dict]:
         clauses, args = ["latitude IS NOT NULL", "longitude IS NOT NULL"], []
-        if user["role"] == "supervisor" and user["department"]:
+        if user["role"] == "staff":
+            clauses.append("department=?")
+            args.append(user.get("department"))
+        elif user["role"] == "supervisor" and user["department"]:
             clauses.append("department=?")
             args.append(user["department"])
         with read_connection(self.database_path) as connection:
@@ -763,6 +794,10 @@ class CivicFlowService:
         return output.getvalue()
 
     def _manager_can_manage_report(self, user: dict, report) -> None:
+        if user["role"] == "staff" and (
+            not user.get("department") or report["department"] != user["department"]
+        ):
+            raise DomainError("This report is outside your department.", 403)
         if user["role"] == "supervisor" and user["department"] and report["department"] != user["department"]:
             raise DomainError("This report is outside your department.", 403)
 
