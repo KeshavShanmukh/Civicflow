@@ -41,7 +41,10 @@ class CivicFlowHTTPTests(unittest.TestCase):
         try:
             response = self.client.open(request, timeout=3)
         except HTTPError as error:
-            return error.code, error.read(), error.headers
+            try:
+                return error.code, error.read(), error.headers
+            finally:
+                error.close()
         return response.status, response.read(), response.headers
 
     def test_local_static_health_demo_session_and_role_filtered_state(self) -> None:
