@@ -86,6 +86,26 @@ class PlatformTests(unittest.TestCase):
         merged = self.platform.merge_duplicate_group(self.admin, result["groupId"], first["reportId"])
         self.assertEqual(merged["primaryReportId"], first["reportId"])
 
+    def test_duplicate_candidates_respect_citizen_report_scope(self):
+        other_citizen, _ = self.core.register("Other Citizen", "other@example.test", "BetterPass123")
+        description = "A large pothole is damaging cars near the north entrance."
+        own_report = self.core.create_report(self.citizen, {
+            "category": "Pothole",
+            "description": description,
+            "location": "North Entrance Road",
+        })["reportId"]
+        other_report = self.core.create_report(other_citizen, {
+            "category": "Pothole",
+            "description": description,
+            "location": "North Entrance Road",
+        })["reportId"]
+
+        candidates = self.platform.scan_duplicate_candidates(self.citizen, own_report)
+        self.assertNotIn(other_report, {item["candidate"] for item in candidates})
+        with self.assertRaises(DomainError) as denied:
+            self.platform.scan_duplicate_candidates(self.citizen)
+        self.assertEqual(denied.exception.status, 403)
+
     def test_work_order_create_assign_and_status(self):
         created = self.core.create_report(self.citizen, {"category": "Pothole", "description": "Deep pothole beside the hospital gate needs a repair crew.", "location": "Hospital Road"})
         report_id = created["reportId"]
