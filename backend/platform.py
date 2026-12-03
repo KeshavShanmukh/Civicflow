@@ -860,8 +860,12 @@ class CivicFlowPlatform:
             row = connection.execute("SELECT * FROM staff WHERE id=?", (worker_id,)).fetchone()
             if row is None:
                 raise DomainError("Worker not found.", 404)
-            if actor["role"] == "worker" and actor["id"] != worker_id:
-                raise DomainError("Workers can only inspect their own profile.", 403)
+            if actor["role"] == "worker":
+                identity = connection.execute(
+                    "SELECT name FROM users WHERE id=?", (actor["id"],)
+                ).fetchone()
+                if identity is None or row["name"].casefold() != identity["name"].casefold():
+                    raise DomainError("Workers can only inspect their own profile.", 403)
             availability = connection.execute("SELECT * FROM worker_availability WHERE worker_id=?", (worker_id,)).fetchone()
             leaves = connection.execute("SELECT * FROM worker_leaves WHERE worker_id=? ORDER BY starts_at DESC", (worker_id,)).fetchall()
             active_orders = connection.execute("SELECT COUNT(*) FROM work_orders WHERE worker_id=? AND status NOT IN ('Verified','Cancelled')", (worker_id,)).fetchone()[0]
@@ -1240,7 +1244,14 @@ class CivicFlowPlatform:
 
     def _can_manage_worker(self, actor: dict, worker_id: str) -> None:
         if actor.get("role") == "worker":
-            if actor.get("id") != worker_id:
+            with read_connection(self.database_path) as connection:
+                assigned = connection.execute(
+                    """SELECT 1 FROM users u JOIN staff s
+                       ON s.name=u.name COLLATE NOCASE
+                       WHERE u.id=? AND s.id=?""",
+                    (actor.get("id"), worker_id),
+                ).fetchone()
+            if assigned is None:
                 raise DomainError("You can only manage your own availability.", 403)
             return
         self._require_manager(actor)
