@@ -489,7 +489,9 @@ class CivicFlowPlatform:
         else:
             locked_until = None
         with transaction(self.database_path) as connection:
-            self._require_user_row(connection, user_id)
+            target = self._require_user_row(connection, user_id)
+            if actor.get("role") == "department_admin" and target["department"] != actor.get("department"):
+                raise DomainError("This user is outside your department.", 403)
             connection.execute(
                 "UPDATE account_security SET locked_until=?, failed_attempts=0, updated_at=? WHERE user_id=?",
                 (locked_until, platform_now(), user_id),
@@ -792,6 +794,7 @@ class CivicFlowPlatform:
             row = connection.execute("SELECT * FROM departments WHERE name=? COLLATE NOCASE", (department,)).fetchone()
             if row is None:
                 raise DomainError("Department not found.", 404)
+            self._require_department_scope(actor, row["name"])
             name = str(payload.get("name", row["name"])).strip()
             description = str(payload.get("description", row["description"])).strip()
             sla = int(payload.get("slaHours", row["sla_hours"]))
@@ -815,8 +818,11 @@ class CivicFlowPlatform:
         if not categories or len(categories) > 50:
             raise DomainError("Provide between 1 and 50 categories.")
         with transaction(self.database_path) as connection:
-            if connection.execute("SELECT 1 FROM departments WHERE name=?", (department,)).fetchone() is None:
+            row = connection.execute("SELECT name FROM departments WHERE name=? COLLATE NOCASE", (department,)).fetchone()
+            if row is None:
                 raise DomainError("Department not found.", 404)
+            self._require_department_scope(actor, row["name"])
+            department = row["name"]
             connection.execute("DELETE FROM department_categories WHERE department=?", (department,))
             now = platform_now()
             for category in categories:
@@ -834,7 +840,8 @@ class CivicFlowPlatform:
             raise DomainError("Region bounds are invalid.")
         region_id = str(payload.get("id") or f"REG-{secrets.token_hex(8)}")
         with transaction(self.database_path) as connection:
-            self._require_department(connection, department)
+            row = self._require_department(connection, department)
+            self._require_department_scope(actor, row["name"])
             connection.execute(
                 "INSERT OR REPLACE INTO department_regions(id, department, region_name, min_lat, max_lat, min_lon, max_lon, active, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT created_at FROM department_regions WHERE id=?), ?))",
                 (region_id, department, name, *bounds, int(bool(payload.get("active", True))), region_id, platform_now()),
@@ -849,7 +856,9 @@ class CivicFlowPlatform:
         if len(encoded) > 20_000:
             raise DomainError("Policy payload is too large.")
         with transaction(self.database_path) as connection:
-            self._require_department(connection, department)
+            row = self._require_department(connection, department)
+            self._require_department_scope(actor, row["name"])
+            department = row["name"]
             now = platform_now()
             connection.execute("INSERT INTO department_policies(department, policy_json, updated_at) VALUES(?, ?, ?) ON CONFLICT(department) DO UPDATE SET policy_json=excluded.policy_json, updated_at=excluded.updated_at", (department, encoded, now))
             self._platform_audit(connection, actor, "department_policy_set", "department", department, policy)
@@ -899,10 +908,12 @@ class CivicFlowPlatform:
         self._require_admin(actor)
         if severity not in {"Critical", "High", "Medium", "Low"} or not 1 <= target_hours <= 8760 or not 0.1 <= warning_ratio <= 0.99 or not 1 <= escalation_level <= 3:
             raise DomainError("SLA policy values are invalid.")
-        policy_id = f"SLA-{hash_token(department + ':' + severity)[:12]}"
         now = platform_now()
         with transaction(self.database_path) as connection:
-            self._require_department(connection, department)
+            row = self._require_department(connection, department)
+            self._require_department_scope(actor, row["name"])
+            department = row["name"]
+            policy_id = f"SLA-{hash_token(department + ':' + severity)[:12]}"
             connection.execute(
                 "INSERT INTO sla_policies(id, department, severity, target_hours, warning_ratio, escalation_level, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, COALESCE((SELECT created_at FROM sla_policies WHERE id=?), ?), ?) ON CONFLICT(department, severity) DO UPDATE SET target_hours=excluded.target_hours, warning_ratio=excluded.warning_ratio, escalation_level=excluded.escalation_level, updated_at=excluded.updated_at",
                 (policy_id, department, severity, target_hours, warning_ratio, escalation_level, policy_id, now, now),
@@ -911,6 +922,12 @@ class CivicFlowPlatform:
 
     def sla_policies(self, actor: dict, department: str | None = None) -> list[dict]:
         self._require_permission(actor, "analytics.read")
+        if actor.get("role") == "department_admin":
+            if department is not None:
+                self._require_department_scope(actor, department)
+            department = actor.get("department")
+            if not department:
+                return []
         with read_connection(self.database_path) as connection:
             if department:
                 rows = connection.execute("SELECT * FROM sla_policies WHERE department=? ORDER BY severity", (department,)).fetchall()
@@ -1205,6 +1222,14 @@ class CivicFlowPlatform:
         if row is None:
             raise DomainError("Department not found.", 404)
         return row
+
+    @staticmethod
+    def _require_department_scope(actor: dict, department: str) -> None:
+        if actor.get("role") == "department_admin" and (
+            not actor.get("department")
+            or department.casefold() != actor["department"].casefold()
+        ):
+            raise DomainError("This department is outside your scope.", 403)
 
     def _require_worker(self, connection, worker_id: str):
         row = connection.execute("SELECT * FROM staff WHERE id=?", (worker_id,)).fetchone()
