@@ -862,6 +862,8 @@ class CivicFlowPlatform:
                 raise DomainError("Worker not found.", 404)
             if actor["role"] == "worker" and actor["id"] != worker_id:
                 raise DomainError("Workers can only inspect their own profile.", 403)
+            if actor["role"] == "department_admin" and row["department"] != actor.get("department"):
+                raise DomainError("This worker is outside your department.", 403)
             availability = connection.execute("SELECT * FROM worker_availability WHERE worker_id=?", (worker_id,)).fetchone()
             leaves = connection.execute("SELECT * FROM worker_leaves WHERE worker_id=? ORDER BY starts_at DESC", (worker_id,)).fetchall()
             active_orders = connection.execute("SELECT COUNT(*) FROM work_orders WHERE worker_id=? AND status NOT IN ('Verified','Cancelled')", (worker_id,)).fetchone()[0]
@@ -968,6 +970,8 @@ class CivicFlowPlatform:
             if user and user["department"]:
                 clauses.append("wo.department=?")
                 args.append(user["department"])
+            elif actor["role"] == "department_admin":
+                clauses.append("0")
         if status:
             clauses.append("wo.status=?")
             args.append(status)
@@ -1222,9 +1226,13 @@ class CivicFlowPlatform:
                 worker = connection.execute("SELECT name, department FROM users WHERE id=?", (actor["id"],)).fetchone()
             if worker is None or (report["worker"] != worker["name"] and report["department"] != worker["department"]):
                 raise DomainError("This report is outside your work scope.", 403)
+        elif role == "department_admin" and report["department"] != actor.get("department"):
+            raise DomainError("This report is outside your department.", 403)
 
     def _can_manage_report(self, actor: dict, report) -> None:
         if actor.get("role") == "supervisor" and actor.get("department") and report["department"] != actor["department"]:
+            raise DomainError("This report is outside your department.", 403)
+        if actor.get("role") == "department_admin" and report["department"] != actor.get("department"):
             raise DomainError("This report is outside your department.", 403)
         if actor.get("role") in {"citizen", "worker"}:
             raise DomainError("This action requires a manager role.", 403)
@@ -1243,12 +1251,24 @@ class CivicFlowPlatform:
             if actor.get("id") != worker_id:
                 raise DomainError("You can only manage your own availability.", 403)
             return
+        if actor.get("role") == "department_admin":
+            with read_connection(self.database_path) as connection:
+                worker = connection.execute(
+                    "SELECT department FROM staff WHERE id=?", (worker_id,)
+                ).fetchone()
+            if worker is None:
+                raise DomainError("Worker not found.", 404)
+            if worker["department"] != actor.get("department"):
+                raise DomainError("This worker is outside your department.", 403)
+            return
         self._require_manager(actor)
 
     def _can_view_work_order(self, actor: dict, order, report) -> None:
         role = actor.get("role")
         if role == "citizen" and report["citizen_id"] != actor["id"]:
             raise DomainError("This work order is not available to you.", 403)
+        if role == "department_admin" and order["department"] != actor.get("department"):
+            raise DomainError("This work order is outside your department.", 403)
         if role == "worker":
             with read_connection(self.database_path) as connection:
                 identity = connection.execute("SELECT name, department FROM users WHERE id=?", (actor["id"],)).fetchone()
@@ -1272,7 +1292,7 @@ class CivicFlowPlatform:
         if actor.get("role") == "worker":
             worker = connection.execute("SELECT name, department FROM users WHERE id=?", (actor["id"],)).fetchone()
             return bool(worker and (row["worker"] == worker["name"] or row["department"] == worker["department"]))
-        if actor.get("role") == "supervisor" and actor.get("department"):
+        if actor.get("role") in {"supervisor", "department_admin"}:
             return row["department"] == actor["department"]
         return True
 
