@@ -219,7 +219,7 @@
       </div>
       <div class="dashboard-grid section-gap">
         <section class="panel"><div class="panel-header"><div><h2 class="panel-title">System health</h2><p class="panel-subtitle">Database integrity, table inventory and local runtime checks.</p></div><button class="btn btn-outline btn-small" id="system-health">Check</button></div><div id="health-result" class="empty-state"><span>◌</span><strong>Not checked</strong><p>Run the check to inspect the local platform.</p></div></section>
-        <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Search CivicFlow</h2><p class="panel-subtitle">Find reports, work orders and comments you are allowed to view.</p></div></div><form id="platform-search-form" class="inline-form"><input id="platform-search" required placeholder="pothole, streetlight, work order…"><button class="btn btn-primary" type="submit">Search</button></form><div id="platform-search-results" class="activity-list" style="margin-top:16px"></div></section>
+        <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Search CivicFlow</h2><p class="panel-subtitle">Find reports, work orders and comments you are allowed to view.</p></div></div><form id="platform-search-form" class="inline-form"><input id="platform-search" aria-label="Search reports, work orders, and comments" required placeholder="pothole, streetlight, work order…"><button class="btn btn-primary" type="submit">Search</button></form><div id="platform-search-results" class="activity-list" role="status" aria-atomic="true" style="margin-top:16px"></div></section>
       </div>`;
   }
 
