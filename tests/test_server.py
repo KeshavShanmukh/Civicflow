@@ -72,6 +72,17 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_account_lock_requires_a_json_boolean(self) -> None:
+        status, _, _ = self.request("/api/auth/demo", "POST", {"role": "admin"})
+        self.assertEqual(status, 200)
+        status, body, _ = self.request(
+            "/api/admin/users/lock",
+            "POST",
+            {"userId": "demo-citizen", "locked": "false"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(b"locked must be a boolean", body)
+
 
 if __name__ == "__main__":
     unittest.main()
