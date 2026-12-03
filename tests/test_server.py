@@ -72,6 +72,13 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_csv_export_disables_caching(self) -> None:
+        status, _, _ = self.request("/api/auth/demo", "POST", {"role": "admin"})
+        self.assertEqual(status, 200)
+        status, _, headers = self.request("/api/export.csv")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+
 
 if __name__ == "__main__":
     unittest.main()
