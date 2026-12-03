@@ -72,6 +72,18 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_password_reset_request_does_not_disclose_token(self) -> None:
+        self.server.civicflow_platform.issue_password_reset = lambda email: "secret-reset-token"
+
+        status, body, _ = self.request(
+            "/api/auth/password-reset/request", "POST",
+            {"email": "resident@example.test"},
+        )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"requested": True})
+        self.assertNotIn(b"secret-reset-token", body)
+
 
 if __name__ == "__main__":
     unittest.main()
