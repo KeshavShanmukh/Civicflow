@@ -491,9 +491,15 @@ class CivicFlowPlatform:
         with transaction(self.database_path) as connection:
             self._require_user_row(connection, user_id)
             connection.execute(
+                "INSERT OR IGNORE INTO account_security(user_id, updated_at) VALUES(?, ?)",
+                (user_id, platform_now()),
+            )
+            connection.execute(
                 "UPDATE account_security SET locked_until=?, failed_attempts=0, updated_at=? WHERE user_id=?",
                 (locked_until, platform_now(), user_id),
             )
+            if locked:
+                connection.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
             connection.execute(
                 "INSERT INTO audit_log(actor_id, actor_name, action, entity_type, entity_id, details_json, created_at) VALUES(?, ?, ?, 'user', ?, ?, ?)",
                 (actor["id"], actor["name"], "account_lock_changed", user_id, json.dumps({"locked": locked}), platform_now()),

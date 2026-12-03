@@ -137,8 +137,18 @@ class CivicFlowService:
             row = connection.execute(
                 "SELECT * FROM users WHERE email=? COLLATE NOCASE AND active=1", (email,)
             ).fetchone()
+            locked_until = None
+            if row is not None and connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_security'"
+            ).fetchone():
+                security = connection.execute(
+                    "SELECT locked_until FROM account_security WHERE user_id=?", (row["id"],)
+                ).fetchone()
+                locked_until = security["locked_until"] if security else None
         if row is None or not verify_password(password, row["password_hash"]):
             raise DomainError("Email or password is incorrect.", 401)
+        if locked_until is not None and locked_until > now_ms():
+            raise DomainError("This account is temporarily locked.", 423)
         return self._create_session(row["id"])
 
     def register(self, name: str, email: str, password: str) -> tuple[dict, str]:
