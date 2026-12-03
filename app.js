@@ -27,6 +27,7 @@
   let photoData = "";
   let authMode = "login";
   let modalReportId = null;
+  let modalReturnFocus = null;
 
   async function apiRequest(path, options = {}) {
     const response = await fetch(path, {
@@ -593,21 +594,61 @@
   }
 
   function showModal(content, wide = false) {
-    closeModal();
+    if (!document.getElementById("modal")) modalReturnFocus = document.activeElement;
+    closeModal(false);
     const backdrop = document.createElement("div");
     backdrop.id = "modal";
     backdrop.className = "modal-backdrop";
-    backdrop.innerHTML = `<section class="modal${wide ? " modal-wide" : ""}" role="dialog" aria-modal="true">${content}</section>`;
+    backdrop.innerHTML = `<section class="modal${wide ? " modal-wide" : ""}" role="dialog" aria-modal="true" tabindex="-1">${content}</section>`;
+    const dialog = backdrop.querySelector('[role="dialog"]');
+    const title = dialog.querySelector("h2");
+    if (title) {
+      title.id = "modal-title";
+      dialog.setAttribute("aria-labelledby", title.id);
+    }
     backdrop.addEventListener("click", event => { if (event.target === backdrop || event.target.closest("[data-close]")) closeModal(); });
     document.body.append(backdrop);
     backdrop.querySelector("input,select,textarea,button")?.focus();
+    if (!dialog.contains(document.activeElement)) dialog.focus();
     document.addEventListener("keydown", onModalKeydown);
   }
-  function onModalKeydown(event) { if (event.key === "Escape") closeModal(); }
-  function closeModal() {
+  function onModalKeydown(event) {
+    if (event.key === "Escape") {
+      closeModal();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const dialog = document.querySelector("#modal [role='dialog']");
+    if (!dialog) return;
+    const focusable = [...dialog.querySelectorAll(
+      'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+    )].filter(element => element.getClientRects().length > 0);
+    if (!focusable.length) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+  function closeModal(restoreFocus = true) {
     document.getElementById("modal")?.remove();
     document.removeEventListener("keydown", onModalKeydown);
     modalReportId = null;
+    if (restoreFocus) {
+      const returnFocus = modalReturnFocus;
+      modalReturnFocus = null;
+      if (returnFocus instanceof HTMLElement && document.contains(returnFocus)) {
+        returnFocus.focus();
+      }
+    }
   }
 
   async function approveReport(reportId) {
