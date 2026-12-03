@@ -72,6 +72,12 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_health_reports_uninitialized_database_as_unavailable(self) -> None:
+        self.server.civicflow_service.database_path = Path(self.temp_dir.name) / "uninitialized.sqlite3"
+        status, body, _ = self.request("/api/health")
+        self.assertEqual(status, 503)
+        self.assertEqual(json.loads(body), {"ok": False, "database": "unavailable"})
+
 
 if __name__ == "__main__":
     unittest.main()

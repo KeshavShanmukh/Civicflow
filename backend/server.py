@@ -7,6 +7,7 @@ import logging
 import mimetypes
 import re
 import secrets
+import sqlite3
 import threading
 import os
 from http import HTTPStatus
@@ -65,6 +66,16 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, DecisionService().catalog(term))
         route = urlsplit(self.path).path
         if route == "/api/health":
+            try:
+                with read_connection(self.server.civicflow_service.database_path) as connection:
+                    initialized = connection.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reports'"
+                    ).fetchone()
+            except sqlite3.Error:
+                LOG.exception("Database health check failed")
+                return self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "database": "unavailable"})
+            if initialized is None:
+                return self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "database": "unavailable"})
             return self._json(HTTPStatus.OK, {"ok": True, "database": "sqlite"})
         user = self._session_user()
         if route == "/api/state":
