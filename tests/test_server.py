@@ -8,6 +8,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
@@ -71,6 +72,14 @@ class CivicFlowHTTPTests(unittest.TestCase):
             {"Origin": "http://attacker.invalid"},
         )
         self.assertEqual(status, 403)
+
+    def test_secure_cookie_flag_can_be_enabled_for_tls_deployments(self) -> None:
+        with patch.dict("os.environ", {"CIVICFLOW_SECURE_COOKIES": "1"}):
+            status, _, headers = self.request(
+                "/api/auth/demo", "POST", {"role": "citizen"}
+            )
+        self.assertEqual(status, 200)
+        self.assertIn("Secure", headers["Set-Cookie"])
 
 
 if __name__ == "__main__":
