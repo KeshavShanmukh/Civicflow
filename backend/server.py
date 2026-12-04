@@ -331,7 +331,7 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
         except DomainError as error:
             return self._domain_error(error)
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
             return self._json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be valid JSON."})
         except ValueError as error:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(error)})

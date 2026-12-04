@@ -31,9 +31,9 @@ class CivicFlowHTTPTests(unittest.TestCase):
         self.thread.join(timeout=2)
         self.temp_dir.cleanup()
 
-    def request(self, route: str, method: str = "GET", body: dict | None = None,
+    def request(self, route: str, method: str = "GET", body: dict | bytes | None = None,
                 headers: dict | None = None):
-        payload = json.dumps(body).encode() if body is not None else None
+        payload = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else None
         request = Request(
             self.base_url + route, data=payload, method=method,
             headers={"Content-Type": "application/json", **(headers or {})},
@@ -71,6 +71,12 @@ class CivicFlowHTTPTests(unittest.TestCase):
             {"Origin": "http://attacker.invalid"},
         )
         self.assertEqual(status, 403)
+
+    def test_deeply_nested_json_returns_bad_request(self) -> None:
+        body = b'{"a":' * 20000 + b"0" + b"}" * 20000
+        status, response, _ = self.request("/api/auth/login", "POST", body)
+        self.assertEqual(status, 400)
+        self.assertIn(b"Request body must be valid JSON", response)
 
 
 if __name__ == "__main__":
