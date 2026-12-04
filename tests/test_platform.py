@@ -86,6 +86,22 @@ class PlatformTests(unittest.TestCase):
         merged = self.platform.merge_duplicate_group(self.admin, result["groupId"], first["reportId"])
         self.assertEqual(merged["primaryReportId"], first["reportId"])
 
+    def test_duplicate_confirmation_requires_a_boolean(self):
+        first = self.core.create_report(self.citizen, {
+            "category": "Pothole",
+            "description": "A large pothole is damaging cars near the north entrance.",
+            "location": "North Entrance Road",
+        })
+        second = self.core.create_report(self.citizen, {
+            "category": "Pothole",
+            "description": "A large pothole is damaging cars near the north entrance.",
+            "location": "North Entrance Road",
+        })
+        with self.assertRaises(DomainError):
+            self.platform.verify_duplicate(
+                self.admin, first["reportId"], second["reportId"], "false"
+            )
+
     def test_work_order_create_assign_and_status(self):
         created = self.core.create_report(self.citizen, {"category": "Pothole", "description": "Deep pothole beside the hospital gate needs a repair crew.", "location": "Hospital Road"})
         report_id = created["reportId"]

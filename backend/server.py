@@ -309,7 +309,14 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             if route == "/api/reports/attachments":
                 return self._json(HTTPStatus.CREATED, self.platform.add_attachment(user, str(body.get("reportId", "")), str(body.get("filename", "attachment")), str(body.get("mimeType", "")), str(body.get("data", "")), str(body.get("kind", "report"))))
             if route == "/api/reports/duplicates/verify":
-                return self._json(HTTPStatus.OK, self.platform.verify_duplicate(user, str(body.get("sourceReportId", "")), str(body.get("duplicateReportId", "")), bool(body.get("confirmed", False)), float(body.get("score", 0))))
+                confirmed = body.get("confirmed", False)
+                if not isinstance(confirmed, bool):
+                    raise DomainError("confirmed must be a boolean.")
+                return self._json(HTTPStatus.OK, self.platform.verify_duplicate(
+                    user, str(body.get("sourceReportId", "")),
+                    str(body.get("duplicateReportId", "")), confirmed,
+                    float(body.get("score", 0)),
+                ))
             if route == "/api/reports/duplicates/merge":
                 return self._json(HTTPStatus.OK, self.platform.merge_duplicate_group(user, str(body.get("groupId", "")), str(body.get("primaryReportId", ""))))
             if route == "/api/analytics/snapshot":

@@ -737,6 +737,8 @@ class CivicFlowPlatform:
         self._require_manager(actor)
         self._ensure_id(source_report_id)
         self._ensure_id(duplicate_report_id)
+        if not isinstance(confirmed, bool):
+            raise DomainError("Confirmation must be a boolean.")
         if not 0 <= score <= 1:
             raise DomainError("Duplicate score must be between 0 and 1.")
         with transaction(self.database_path) as connection:
