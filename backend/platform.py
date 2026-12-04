@@ -775,9 +775,15 @@ class CivicFlowPlatform:
             primary = self._report(connection, primary_report_id)
             self._can_manage_report(actor, primary)
             members = connection.execute("SELECT report_id FROM duplicate_group_members WHERE group_id=?", (group_id,)).fetchall()
-            for member in members:
-                if member["report_id"] != primary_report_id:
-                    connection.execute("UPDATE reports SET duplicate_of=? WHERE id=?", (primary_report_id, member["report_id"]))
+            group_report_ids = {member["report_id"] for member in members}
+            if group["primary_report_id"]:
+                group_report_ids.add(group["primary_report_id"])
+            if primary_report_id not in group_report_ids:
+                raise DomainError("Primary report must belong to the duplicate group.")
+            for report_id in group_report_ids:
+                if report_id != primary_report_id:
+                    connection.execute("UPDATE reports SET duplicate_of=? WHERE id=?", (primary_report_id, report_id))
+            connection.execute("UPDATE reports SET duplicate_of=NULL WHERE id=?", (primary_report_id,))
             now = platform_now()
             connection.execute("UPDATE duplicate_groups SET primary_report_id=?, status='merged', updated_at=? WHERE id=?", (primary_report_id, now, group_id))
             self._platform_audit(connection, actor, "duplicate_group_merged", "duplicate_group", group_id, {"primary": primary_report_id, "members": len(members)})
