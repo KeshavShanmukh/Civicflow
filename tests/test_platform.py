@@ -112,6 +112,26 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(severity["level"], "Critical")
         self.assertEqual(self.platform.search(self.citizen, "nothing"), [])
 
+    def test_set_department_region_validates_bounds_and_ownership(self):
+        with self.assertRaises(DomainError):
+            self.platform.set_department_region(self.admin, "Roads", {"regionName": "Missing Bounds"})
+        with self.assertRaises(DomainError):
+            self.platform.set_department_region(self.admin, "Roads", {
+                "regionName": "Boolean Bounds",
+                "minLat": False, "maxLat": True, "minLon": 0, "maxLon": 1,
+            })
+        region = self.platform.set_department_region(self.admin, "Roads", {
+            "regionName": "North Zone",
+            "minLat": 16.4, "maxLat": 16.6, "minLon": 80.5, "maxLon": 80.7,
+        })
+        with self.assertRaises(DomainError) as ctx:
+            self.platform.set_department_region(self.admin, "Sanitation", {
+                "id": region["id"],
+                "regionName": "Hijacked Zone",
+                "minLat": 16.4, "maxLat": 16.6, "minLon": 80.5, "maxLon": 80.7,
+            })
+        self.assertEqual(ctx.exception.status, 403)
+
 
 if __name__ == "__main__":
     unittest.main()
