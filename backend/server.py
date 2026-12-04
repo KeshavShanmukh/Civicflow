@@ -101,24 +101,35 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
                 return self._json(HTTPStatus.OK, self._audit_rows())
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route == "/api/profile":
+        protected_get = (
+            route in {
+                "/api/profile", "/api/devices", "/api/search", "/api/work-orders",
+                "/api/intelligence/hotspots", "/api/intelligence/map", "/api/sla/policies",
+            }
+            or (route.startswith("/api/work-orders/") and route.count("/") == 3)
+            or (route.startswith("/api/reports/") and (route.endswith("/comments") or route.endswith("/attachments")))
+            or (route.startswith("/api/workers/") and route.endswith("/profile"))
+        )
+        if protected_get and user is None:
+            return self._json(HTTPStatus.UNAUTHORIZED, {"error": "Please sign in."})
+        if route == "/api/profile":
             try:
                 return self._json(HTTPStatus.OK, self.platform.get_profile(user))
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route == "/api/devices":
+        if route == "/api/devices":
             try:
                 return self._json(HTTPStatus.OK, self.platform.devices(user))
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route == "/api/search":
+        if route == "/api/search":
             try:
                 from urllib.parse import parse_qs
                 query = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
                 return self._json(HTTPStatus.OK, {"results": self.platform.search(user, query)})
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route == "/api/work-orders":
+        if route == "/api/work-orders":
             try:
                 from urllib.parse import parse_qs
                 params = parse_qs(urlsplit(self.path).query)
@@ -127,43 +138,43 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
                 return self._json(HTTPStatus.OK, self.platform.list_work_orders(user, params.get("status", [None])[0], params.get("department", [None])[0], params.get("workerId", [None])[0], page, size))
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route.startswith("/api/work-orders/") and route.count("/") == 3:
+        if route.startswith("/api/work-orders/") and route.count("/") == 3:
             try:
                 return self._json(HTTPStatus.OK, self.platform.work_order(user, route.rsplit("/", 1)[-1]))
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route.startswith("/api/reports/") and route.endswith("/comments"):
+        if route.startswith("/api/reports/") and route.endswith("/comments"):
             try:
                 report_id = route.split("/")[3]
                 return self._json(HTTPStatus.OK, {"comments": self.platform.comments(user, report_id)})
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route.startswith("/api/reports/") and route.endswith("/attachments"):
+        if route.startswith("/api/reports/") and route.endswith("/attachments"):
             try:
                 report_id = route.split("/")[3]
                 return self._json(HTTPStatus.OK, {"attachments": self.platform.attachments(user, report_id)})
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route == "/api/intelligence/hotspots":
+        if route == "/api/intelligence/hotspots":
             try:
                 return self._json(HTTPStatus.OK, {"hotspots": self.platform.hotspot_analysis(user)})
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route == "/api/intelligence/map":
+        if route == "/api/intelligence/map":
             try:
                 from urllib.parse import parse_qs
                 params = parse_qs(urlsplit(self.path).query)
                 return self._json(HTTPStatus.OK, self.platform.city_map_data(user, params.get("category", [None])[0], params.get("department", [None])[0]))
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route == "/api/sla/policies":
+        if route == "/api/sla/policies":
             try:
                 from urllib.parse import parse_qs
                 department = parse_qs(urlsplit(self.path).query).get("department", [None])[0]
                 return self._json(HTTPStatus.OK, {"policies": self.platform.sla_policies(user, department)})
             except DomainError as error:
                 return self._domain_error(error)
-        if user is not None and route.startswith("/api/workers/") and route.endswith("/profile"):
+        if route.startswith("/api/workers/") and route.endswith("/profile"):
             try:
                 worker_id = route.split("/")[3]
                 return self._json(HTTPStatus.OK, self.platform.worker_profile(user, worker_id))

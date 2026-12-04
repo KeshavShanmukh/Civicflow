@@ -72,6 +72,26 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_protected_get_routes_require_authentication(self) -> None:
+        protected = (
+            "/api/profile",
+            "/api/devices",
+            "/api/search?q=pothole",
+            "/api/work-orders",
+            "/api/work-orders/WO-CF-1042",
+            "/api/reports/CF-1042/comments",
+            "/api/reports/CF-1042/attachments",
+            "/api/intelligence/hotspots",
+            "/api/intelligence/map",
+            "/api/sla/policies",
+            "/api/workers/worker-1/profile",
+        )
+        for route in protected:
+            status, _, _ = self.request(route)
+            self.assertEqual(status, 401, f"Expected 401 for unauthenticated {route}")
+        status, _, _ = self.request("/api/does-not-exist")
+        self.assertEqual(status, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
