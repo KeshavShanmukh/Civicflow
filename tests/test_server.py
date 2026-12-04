@@ -72,6 +72,21 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_duplicate_verification_rejects_string_confirmation(self) -> None:
+        status, _, _ = self.request("/api/auth/demo", "POST", {"role": "admin"})
+        self.assertEqual(status, 200)
+        status, body, _ = self.request(
+            "/api/reports/duplicates/verify",
+            "POST",
+            {
+                "sourceReportId": "CF-1001",
+                "duplicateReportId": "CF-1002",
+                "confirmed": "false",
+            },
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(b"confirmed must be a boolean", body)
+
 
 if __name__ == "__main__":
     unittest.main()
