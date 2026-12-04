@@ -86,6 +86,32 @@ class PlatformTests(unittest.TestCase):
         merged = self.platform.merge_duplicate_group(self.admin, result["groupId"], first["reportId"])
         self.assertEqual(merged["primaryReportId"], first["reportId"])
 
+    def test_supervisor_cannot_merge_duplicate_group_across_departments(self):
+        road_report = self.core.create_report(self.citizen, {
+            "category": "Pothole",
+            "description": "A deep pothole is creating a dangerous hazard near the crossing.",
+            "location": "Department Boundary Road",
+        })
+        electrical_report = self.core.create_report(self.citizen, {
+            "category": "Streetlight",
+            "description": "A broken streetlight is creating a dangerous hazard near the crossing.",
+            "location": "Department Boundary Road",
+        })
+        group = self.platform.verify_duplicate(
+            self.admin, road_report["reportId"], electrical_report["reportId"], False
+        )
+
+        with self.assertRaises(DomainError) as denied:
+            self.platform.merge_duplicate_group(
+                self.manager, group["groupId"], road_report["reportId"]
+            )
+        self.assertEqual(denied.exception.status, 403)
+        electrical_after = next(
+            report for report in self.core.state(self.admin)["reports"]
+            if report["id"] == electrical_report["reportId"]
+        )
+        self.assertIsNone(electrical_after["duplicateOf"])
+
     def test_work_order_create_assign_and_status(self):
         created = self.core.create_report(self.citizen, {"category": "Pothole", "description": "Deep pothole beside the hospital gate needs a repair crew.", "location": "Hospital Road"})
         report_id = created["reportId"]
