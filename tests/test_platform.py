@@ -42,6 +42,15 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(preferences["report_updates"], 0)
         self.platform.remove_address(self.citizen, address["id"])
 
+    def test_address_coordinates_reject_json_booleans(self):
+        with self.assertRaises(DomainError):
+            self.platform.add_address(self.citizen, {
+                "label": "Home",
+                "address": "12 Civic Road",
+                "latitude": True,
+                "longitude": False,
+            })
+
     def test_device_lifecycle(self):
         device = self.platform.register_device(self.citizen, "Office PC", "device-fingerprint-unique-001")
         devices = self.platform.devices(self.citizen)
