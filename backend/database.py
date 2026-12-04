@@ -115,6 +115,12 @@ CREATE TABLE IF NOT EXISTS notifications (
     is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1))
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_recipient_date ON notifications(recipient_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS notification_reads (
+    notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    read_at INTEGER NOT NULL,
+    PRIMARY KEY(notification_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,

@@ -43,6 +43,22 @@ class CivicFlowServiceTests(unittest.TestCase):
         self.assertEqual(self.service.user_for_token(self.citizen_token)["id"], self.citizen["id"])
         self.assertIsNone(self.service.user_for_token("invalid"))
 
+    def test_broadcast_notification_read_state_is_per_user(self) -> None:
+        with transaction(self.database_path) as connection:
+            self.service._notify(connection, "Shared announcement", None, None)
+
+        self.service.mark_notifications_read(self.citizen)
+        citizen_notice = next(
+            item for item in self.service.state(self.citizen)["notifications"]
+            if item["message"] == "Shared announcement"
+        )
+        admin_notice = next(
+            item for item in self.service.state(self.admin)["notifications"]
+            if item["message"] == "Shared announcement"
+        )
+        self.assertTrue(citizen_notice["read"])
+        self.assertFalse(admin_notice["read"])
+
     def test_report_validation_and_duplicate_detection(self) -> None:
         with self.assertRaises(DomainError):
             self.service.create_report(self.citizen, {"category": "Unknown", "description": "short"})
