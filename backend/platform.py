@@ -985,6 +985,7 @@ class CivicFlowPlatform:
             return {"items": [dict(row) for row in rows], "page": page, "pageSize": page_size, "total": total}
 
     def update_work_order_status(self, actor: dict, order_id: str, status: str, note: str = "") -> dict:
+        self._require_permission(actor, "workorder.manage")
         allowed = {"Created", "Assigned", "Accepted", "In Progress", "Blocked", "Awaiting Material", "Completed", "Verification", "Verified", "Rejected", "Cancelled"}
         status = status.strip()
         if status not in allowed:

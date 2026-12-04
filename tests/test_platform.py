@@ -96,6 +96,13 @@ class PlatformTests(unittest.TestCase):
         updated = self.platform.update_work_order_status(self.worker, order["id"], "In Progress", "Crew arrived at the site.")
         self.assertEqual(updated["status"], "In Progress")
 
+    def test_citizen_cannot_update_work_order_status(self):
+        created = self.core.create_report(self.citizen, {"category": "Pothole", "description": "Deep pothole beside the library gate needs repair.", "location": "Library Road"})
+        order = self.platform.create_work_order(self.admin, created["reportId"], "Inspect and repair the pothole.", 60)
+        with self.assertRaises(DomainError) as ctx:
+            self.platform.update_work_order_status(self.citizen, order["id"], "Verified", "Self verified")
+        self.assertEqual(ctx.exception.status, 403)
+
     def test_search_and_analytics_endpoints_have_results(self):
         self.core.create_report(self.citizen, {"category": "Streetlight", "description": "Streetlight lamp is out beside the park entrance.", "location": "Park Road"})
         self.core.create_report(self.citizen, {"category": "Garbage", "description": "Garbage bins are overflowing near the market entrance.", "location": "Market Road"})
