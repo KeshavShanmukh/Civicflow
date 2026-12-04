@@ -776,6 +776,9 @@ class CivicFlowPlatform:
             self._can_manage_report(actor, primary)
             members = connection.execute("SELECT report_id FROM duplicate_group_members WHERE group_id=?", (group_id,)).fetchall()
             for member in members:
+                report = self._report(connection, member["report_id"])
+                self._can_manage_report(actor, report)
+            for member in members:
                 if member["report_id"] != primary_report_id:
                     connection.execute("UPDATE reports SET duplicate_of=? WHERE id=?", (primary_report_id, member["report_id"]))
             now = platform_now()
