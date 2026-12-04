@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import csv
 import hashlib
 import hmac
@@ -26,6 +28,7 @@ SEVERITY_POINTS = {"Low": 20, "Medium": 42, "High": 68, "Critical": 88}
 PASSWORD_ITERATIONS = 310_000
 PASSWORD_PATTERN = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{10,100}$")
 EMAIL_PATTERN = re.compile(r"^[^@\s]{1,64}@[^@\s.]+(?:\.[^@\s.]+)+$")
+MAX_REPORT_IMAGE_BYTES = 2 * 1024 * 1024
 
 
 class DomainError(Exception):
@@ -379,8 +382,7 @@ class CivicFlowService:
             raise DomainError("Report date cannot be in the future or more than one year ago.")
         latitude, longitude = self._coordinates(payload.get("latitude"), payload.get("longitude"))
         image = str(payload.get("image") or "")
-        if image and (not image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")) or len(image) > 2_900_000):
-            raise DomainError("Photo must be PNG, JPEG, or WebP and no larger than 2 MB.")
+        self._validate_report_image(image)
         if category == "Other":
             category = self._classify(description)
         severity = self._severity(category, description)
@@ -765,6 +767,37 @@ class CivicFlowService:
     def _manager_can_manage_report(self, user: dict, report) -> None:
         if user["role"] == "supervisor" and user["department"] and report["department"] != user["department"]:
             raise DomainError("This report is outside your department.", 403)
+
+    @staticmethod
+    def _validate_report_image(image: str) -> None:
+        image_types = {
+            "data:image/png;base64,": "png",
+            "data:image/jpeg;base64,": "jpeg",
+            "data:image/webp;base64,": "webp",
+        }
+        prefix = next((value for value in image_types if image.startswith(value)), None)
+        if prefix is None:
+            if image:
+                raise DomainError("Photo must be PNG, JPEG, or WebP and no larger than 2 MB.")
+            return
+        encoded = image[len(prefix):]
+        if len(encoded) > ((MAX_REPORT_IMAGE_BYTES + 2) // 3) * 4:
+            raise DomainError("Photo must be PNG, JPEG, or WebP and no larger than 2 MB.")
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise DomainError("Photo data is invalid.") from error
+        if not data or len(data) > MAX_REPORT_IMAGE_BYTES:
+            raise DomainError("Photo must be PNG, JPEG, or WebP and no larger than 2 MB.")
+        image_type = image_types[prefix]
+        if image_type == "png":
+            valid_signature = data.startswith(b"\x89PNG\r\n\x1a\n")
+        elif image_type == "jpeg":
+            valid_signature = data.startswith(b"\xff\xd8\xff")
+        else:
+            valid_signature = len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+        if not valid_signature:
+            raise DomainError("Photo content does not match its image type.")
 
     def _coordinates(self, latitude, longitude) -> tuple[float | None, float | None]:
         if latitude in (None, "") and longitude in (None, ""):

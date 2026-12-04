@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import tempfile
 import time
 import unittest
@@ -57,6 +58,22 @@ class CivicFlowServiceTests(unittest.TestCase):
         report = next(item for item in self.service.state(self.citizen)["reports"] if item["id"] == second["reportId"])
         self.assertEqual(report["status"], "Awaiting review")
         self.assertEqual(report["history"][-1]["status"], "Possible duplicate")
+
+    def test_report_image_validation_checks_encoding_type_and_size(self) -> None:
+        payload = {
+            "category": "Pothole",
+            "description": "A deep pothole creates a dangerous hazard near this crosswalk.",
+            "location": "Image Validation Road",
+        }
+        for image in (
+            "data:image/png;base64,not-base64!",
+            "data:image/png;base64," + base64.b64encode(b"not a PNG").decode(),
+            "data:image/png;base64," + base64.b64encode(
+                b"\x89PNG\r\n\x1a\n" + b"\x00" * (2 * 1024 * 1024)
+            ).decode(),
+        ):
+            with self.subTest(image_length=len(image)), self.assertRaises(DomainError):
+                self.service.create_report(self.citizen, {**payload, "image": image})
 
     def test_full_review_work_verification_feedback_and_reopen_cycle(self) -> None:
         report_id = self.create_report("Lifecycle Street 18")
