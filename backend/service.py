@@ -238,10 +238,19 @@ class CivicFlowService:
                    FROM staff s WHERE s.active=1 ORDER BY s.name"""
             ).fetchall()
             notification_query = (
-                "SELECT * FROM notifications WHERE recipient_id IS NULL OR recipient_id=?"
+                """SELECT n.*,
+                          CASE WHEN n.recipient_id IS NULL THEN
+                              (n.is_read OR EXISTS(
+                                  SELECT 1 FROM notification_reads nr
+                                  WHERE nr.notification_id=n.id AND nr.user_id=?
+                              ))
+                          ELSE n.is_read END AS user_is_read
+                   FROM notifications n
+                   WHERE n.recipient_id IS NULL OR n.recipient_id=?"""
             )
             notifications = connection.execute(
-                notification_query + " ORDER BY created_at DESC LIMIT 100", (user["id"],)
+                notification_query + " ORDER BY n.created_at DESC LIMIT 100",
+                (user["id"], user["id"]),
             ).fetchall()
             if user["role"] == "citizen":
                 activity = connection.execute(
@@ -290,7 +299,7 @@ class CivicFlowService:
                 {
                     "id": row["id"], "message": row["message"], "reportId": row["report_id"],
                     "recipientId": row["recipient_id"], "createdAt": row["created_at"],
-                    "read": bool(row["is_read"]),
+                    "read": bool(row["user_is_read"]),
                 } for row in notifications
             ],
             "activity": [
@@ -599,8 +608,13 @@ class CivicFlowService:
     def mark_notifications_read(self, user: dict) -> None:
         with transaction(self.database_path) as connection:
             connection.execute(
-                "UPDATE notifications SET is_read=1 WHERE recipient_id IS NULL OR recipient_id=?",
+                "UPDATE notifications SET is_read=1 WHERE recipient_id=?",
                 (user["id"],),
+            )
+            connection.execute(
+                """INSERT OR IGNORE INTO notification_reads(notification_id, user_id, read_at)
+                   SELECT id, ?, ? FROM notifications WHERE recipient_id IS NULL""",
+                (user["id"], now_ms()),
             )
 
     def escalate_overdue(self) -> int:
