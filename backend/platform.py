@@ -1463,6 +1463,10 @@ class OfflineIntelligence:
 
     @classmethod
     def categorize(cls, description: str, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not isinstance(description, str):
+            raise DomainError("Description must be text.")
+        if metadata is not None and not isinstance(metadata, dict):
+            raise DomainError("Metadata must be an object.")
         text = normalize_text(description)
         scores: dict[str, float] = {}
         for category, terms in cls.KEYWORDS.items():

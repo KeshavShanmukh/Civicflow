@@ -315,7 +315,7 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             if route == "/api/analytics/snapshot":
                 return self._json(HTTPStatus.OK, self.platform.analytics_snapshot(user, str(body.get("scopeType", "city")), str(body.get("scopeId", "city")), int(body.get("periodStart")), int(body.get("periodEnd"))))
             if route == "/api/intelligence/categorize":
-                return self._json(HTTPStatus.OK, OfflineIntelligence.categorize(str(body.get("description", "")), body.get("metadata", {})))
+                return self._json(HTTPStatus.OK, OfflineIntelligence.categorize(body.get("description", ""), body.get("metadata")))
             if route == "/api/intelligence/severity":
                 return self._json(HTTPStatus.OK, OfflineIntelligence.severity(str(body.get("description", "")), str(body.get("category", "Other")), int(body.get("affectedPeople", 0))))
             if route == "/api/scheduler/run":

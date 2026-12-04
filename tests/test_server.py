@@ -72,6 +72,17 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_categorize_rejects_non_object_metadata(self) -> None:
+        status, _, _ = self.request("/api/auth/demo", "POST", {"role": "admin"})
+        self.assertEqual(status, 200)
+        status, body, _ = self.request(
+            "/api/intelligence/categorize",
+            "POST",
+            {"description": "Broken streetlight", "metadata": "not-an-object"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(b"Metadata must be an object", body)
+
 
 if __name__ == "__main__":
     unittest.main()
