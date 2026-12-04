@@ -315,7 +315,18 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
             if route == "/api/analytics/snapshot":
                 return self._json(HTTPStatus.OK, self.platform.analytics_snapshot(user, str(body.get("scopeType", "city")), str(body.get("scopeId", "city")), int(body.get("periodStart")), int(body.get("periodEnd"))))
             if route == "/api/intelligence/categorize":
-                return self._json(HTTPStatus.OK, OfflineIntelligence.categorize(str(body.get("description", "")), body.get("metadata", {})))
+                metadata = body.get("metadata")
+                if metadata is not None and not isinstance(metadata, dict):
+                    return self._json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Metadata must be an object"},
+                    )
+                return self._json(
+                    HTTPStatus.OK,
+                    OfflineIntelligence.categorize(
+                        body.get("description", ""), metadata
+                    ),
+                )
             if route == "/api/intelligence/severity":
                 return self._json(HTTPStatus.OK, OfflineIntelligence.severity(str(body.get("description", "")), str(body.get("category", "Other")), int(body.get("affectedPeople", 0))))
             if route == "/api/scheduler/run":
