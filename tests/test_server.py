@@ -72,6 +72,22 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_origin_check_blocks_dns_rebinding_hostnames(self) -> None:
+        status, _, _ = self.request(
+            "/api/auth/demo",
+            "POST",
+            {"role": "admin"},
+            {"Origin": "http://attacker.invalid", "Host": "attacker.invalid"},
+        )
+        self.assertEqual(status, 403)
+
+    def test_origin_check_allows_a_localhost_origin(self) -> None:
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        status, _, _ = self.request(
+            "/api/auth/demo", "POST", {"role": "citizen"}, {"Origin": origin}
+        )
+        self.assertEqual(status, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
