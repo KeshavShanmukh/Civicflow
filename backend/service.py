@@ -769,6 +769,8 @@ class CivicFlowService:
     def _coordinates(self, latitude, longitude) -> tuple[float | None, float | None]:
         if latitude in (None, "") and longitude in (None, ""):
             return None, None
+        if isinstance(latitude, bool) or isinstance(longitude, bool):
+            raise DomainError("Coordinates must be numeric.")
         try:
             latitude, longitude = float(latitude), float(longitude)
         except (TypeError, ValueError) as error:

@@ -58,6 +58,16 @@ class CivicFlowServiceTests(unittest.TestCase):
         self.assertEqual(report["status"], "Awaiting review")
         self.assertEqual(report["history"][-1]["status"], "Possible duplicate")
 
+    def test_report_coordinates_reject_json_booleans(self) -> None:
+        with self.assertRaises(DomainError):
+            self.service.create_report(self.citizen, {
+                "category": "Pothole",
+                "description": "A deep pothole creates a dangerous hazard near this crosswalk.",
+                "location": "Boolean Coordinates Road",
+                "latitude": True,
+                "longitude": False,
+            })
+
     def test_full_review_work_verification_feedback_and_reopen_cycle(self) -> None:
         report_id = self.create_report("Lifecycle Street 18")
         self.service.approve_report(self.admin, report_id, "Roads", "Taylor Brooks")
