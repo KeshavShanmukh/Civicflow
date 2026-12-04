@@ -111,6 +111,8 @@ class PlatformTests(unittest.TestCase):
         severity = OfflineIntelligence.severity("Emergency exposed wire beside traffic signal", "Traffic signal", 20)
         self.assertEqual(severity["level"], "Critical")
         self.assertEqual(self.platform.search(self.citizen, "nothing"), [])
+        with self.assertRaises(DomainError):
+            OfflineIntelligence.categorize("Broken streetlight", ["invalid"])
 
 
 if __name__ == "__main__":
