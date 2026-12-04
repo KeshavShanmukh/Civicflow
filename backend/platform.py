@@ -829,12 +829,34 @@ class CivicFlowPlatform:
         name = str(payload.get("regionName", "")).strip()
         if not 2 <= len(name) <= 100:
             raise DomainError("Region name is invalid.")
-        bounds = [float(payload.get(key)) for key in ("minLat", "maxLat", "minLon", "maxLon")]
+        bounds = []
+        for key in ("minLat", "maxLat", "minLon", "maxLon"):
+            raw = payload.get(key)
+            if isinstance(raw, bool):
+                raise DomainError("Region bounds are invalid.")
+            try:
+                value = float(raw)
+            except (TypeError, ValueError) as exc:
+                raise DomainError("Region bounds are invalid.") from exc
+            if not math.isfinite(value):
+                raise DomainError("Region bounds are invalid.")
+            bounds.append(value)
         if not (-90 <= bounds[0] <= bounds[1] <= 90 and -180 <= bounds[2] <= bounds[3] <= 180):
             raise DomainError("Region bounds are invalid.")
-        region_id = str(payload.get("id") or f"REG-{secrets.token_hex(8)}")
+        raw_id = payload.get("id")
+        if raw_id is not None:
+            if not isinstance(raw_id, str):
+                raise DomainError("Identifier is invalid.")
+            region_id = raw_id.strip()
+            self._ensure_id(region_id)
+        else:
+            region_id = f"REG-{secrets.token_hex(8)}"
         with transaction(self.database_path) as connection:
-            self._require_department(connection, department)
+            dept_row = self._require_department(connection, department)
+            department = dept_row["name"]
+            existing = connection.execute("SELECT department FROM department_regions WHERE id=?", (region_id,)).fetchone()
+            if existing is not None and existing["department"].casefold() != department.casefold():
+                raise DomainError("Region belongs to another department.", 403)
             connection.execute(
                 "INSERT OR REPLACE INTO department_regions(id, department, region_name, min_lat, max_lat, min_lon, max_lon, active, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT created_at FROM department_regions WHERE id=?), ?))",
                 (region_id, department, name, *bounds, int(bool(payload.get("active", True))), region_id, platform_now()),
