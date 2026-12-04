@@ -86,6 +86,44 @@ class PlatformTests(unittest.TestCase):
         merged = self.platform.merge_duplicate_group(self.admin, result["groupId"], first["reportId"])
         self.assertEqual(merged["primaryReportId"], first["reportId"])
 
+    def test_duplicate_group_primary_must_be_a_member(self):
+        first = self.core.create_report(self.citizen, {
+            "category": "Pothole",
+            "description": "A deep pothole is creating a dangerous hazard near the crossing.",
+            "location": "Group Membership Road",
+        })
+        second = self.core.create_report(self.citizen, {
+            "category": "Pothole",
+            "description": "Another deep pothole is creating a dangerous hazard by the crossing.",
+            "location": "Group Membership Road",
+        })
+        unrelated = self.core.create_report(self.citizen, {
+            "category": "Pothole",
+            "description": "A third pothole is creating a dangerous hazard close to the crossing.",
+            "location": "Group Membership Road",
+        })
+        group = self.platform.verify_duplicate(
+            self.admin, first["reportId"], second["reportId"], False
+        )
+
+        with self.assertRaises(DomainError):
+            self.platform.merge_duplicate_group(
+                self.admin, group["groupId"], unrelated["reportId"]
+            )
+
+        confirmed = self.platform.verify_duplicate(
+            self.admin, first["reportId"], second["reportId"], True, 0.91
+        )
+        merged = self.platform.merge_duplicate_group(
+            self.admin, confirmed["groupId"], second["reportId"]
+        )
+        self.assertEqual(merged["primaryReportId"], second["reportId"])
+        reports_by_id = {
+            item["id"]: item for item in self.core.state(self.admin)["reports"]
+        }
+        self.assertEqual(reports_by_id[first["reportId"]]["duplicateOf"], second["reportId"])
+        self.assertIsNone(reports_by_id[second["reportId"]]["duplicateOf"])
+
     def test_work_order_create_assign_and_status(self):
         created = self.core.create_report(self.citizen, {"category": "Pothole", "description": "Deep pothole beside the hospital gate needs a repair crew.", "location": "Hospital Road"})
         report_id = created["reportId"]
