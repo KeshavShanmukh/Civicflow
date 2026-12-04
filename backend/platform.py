@@ -570,11 +570,15 @@ class CivicFlowPlatform:
 
     def update_profile(self, actor: dict, payload: dict) -> dict:
         phone = str(payload.get("phone", "")).strip()
+        address_line1 = str(payload.get("addressLine1", "")).strip()
+        address_line2 = str(payload.get("addressLine2", "")).strip()
         city = str(payload.get("city", "")).strip()
         postal = str(payload.get("postalCode", "")).strip()
         language = str(payload.get("preferredLanguage", "en-IN")).strip()
         if phone and not re.fullmatch(r"[+0-9 ()-]{7,20}", phone):
             raise DomainError("Phone number format is invalid.")
+        if len(address_line1) > 240 or len(address_line2) > 240:
+            raise DomainError("Address lines must be 240 characters or fewer.")
         if len(city) > 80 or len(postal) > 20 or len(language) > 20:
             raise DomainError("Profile field is too long.")
         lat, lon = self._coords(payload.get("latitude"), payload.get("longitude"))
@@ -584,7 +588,7 @@ class CivicFlowPlatform:
                 """INSERT INTO citizen_profiles(user_id, phone, address_line1, address_line2, city, postal_code, latitude, longitude, preferred_language, created_at, updated_at)
                    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(user_id) DO UPDATE SET phone=excluded.phone, address_line1=excluded.address_line1, address_line2=excluded.address_line2, city=excluded.city, postal_code=excluded.postal_code, latitude=excluded.latitude, longitude=excluded.longitude, preferred_language=excluded.preferred_language, updated_at=excluded.updated_at""",
-                (actor["id"], phone, str(payload.get("addressLine1", "")).strip(), str(payload.get("addressLine2", "")).strip(), city, postal, lat, lon, language, now, now),
+                (actor["id"], phone, address_line1, address_line2, city, postal, lat, lon, language, now, now),
             )
             self._platform_audit(connection, actor, "profile_updated", "user", actor["id"], {})
         return self.get_profile(actor)

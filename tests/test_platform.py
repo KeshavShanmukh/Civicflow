@@ -42,6 +42,11 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(preferences["report_updates"], 0)
         self.platform.remove_address(self.citizen, address["id"])
 
+    def test_profile_address_lines_have_length_limits(self):
+        for field in ("addressLine1", "addressLine2"):
+            with self.subTest(field=field), self.assertRaises(DomainError):
+                self.platform.update_profile(self.citizen, {field: "x" * 241})
+
     def test_device_lifecycle(self):
         device = self.platform.register_device(self.citizen, "Office PC", "device-fingerprint-unique-001")
         devices = self.platform.devices(self.citizen)
