@@ -409,8 +409,25 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if not origin:
             return True
-        expected = f"http://{self.headers.get('Host', '')}"
-        return secrets.compare_digest(origin.rstrip("/"), expected.rstrip("/"))
+        host = self.headers.get("Host", "")
+        try:
+            origin_url = urlsplit(origin)
+            origin_hostname = origin_url.hostname
+        except ValueError:
+            return False
+        allowed_hosts = {
+            item.strip().casefold()
+            for item in os.getenv(
+                "CIVICFLOW_ALLOWED_HOSTS", "localhost,127.0.0.1,::1"
+            ).split(",")
+            if item.strip()
+        }
+        if origin_hostname is None or origin_hostname.casefold() not in allowed_hosts:
+            return False
+        expected = f"http://{host}"
+        return secrets.compare_digest(
+            origin.rstrip("/").casefold(), expected.rstrip("/").casefold()
+        )
 
     def _static(self, route: str) -> None:
         requested = "index.html" if route == "/" else unquote(route.lstrip("/"))
