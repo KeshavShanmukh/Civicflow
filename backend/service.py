@@ -418,6 +418,10 @@ class CivicFlowService:
         with transaction(self.database_path) as connection:
             report = self._report_row(connection, report_id)
             self._manager_can_manage_report(user, report)
+            if user["role"] in {"supervisor", "department_admin", "staff"} and (
+                not user.get("department") or department.strip().casefold() != user["department"].casefold()
+            ):
+                raise DomainError("You can only assign reports within your department.", 403)
             if report["status"] not in ("Awaiting review", "Reopened"):
                 raise DomainError("This report is no longer awaiting review.", 409)
             department_row = connection.execute(

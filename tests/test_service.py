@@ -81,6 +81,9 @@ class CivicFlowServiceTests(unittest.TestCase):
         with self.assertRaises(DomainError) as denied:
             self.service.approve_report(self.worker, report_id, "Roads", "Taylor Brooks")
         self.assertEqual(denied.exception.status, 403)
+        with self.assertRaises(DomainError) as cross_dept:
+            self.service.approve_report(self.supervisor, report_id, "Sanitation", "Jamie Patel")
+        self.assertEqual(cross_dept.exception.status, 403)
         self.service.approve_report(self.admin, report_id, "Roads", "Taylor Brooks")
         self.service.start_work(self.worker, report_id)
         self.service.submit_work(self.worker, report_id, "Completed the repair and cleared the site.")
