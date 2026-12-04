@@ -398,12 +398,14 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
         return user
 
     def _set_session_cookie(self, token: str) -> None:
+        secure = "; Secure" if os.getenv("CIVICFLOW_SECURE_COOKIES") == "1" else ""
         self.pending_cookie = (
-            f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL_SECONDS}"
+            f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL_SECONDS}{secure}"
         )
 
     def _clear_session_cookie(self) -> None:
-        self.pending_cookie = f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+        secure = "; Secure" if os.getenv("CIVICFLOW_SECURE_COOKIES") == "1" else ""
+        self.pending_cookie = f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}"
 
     def _same_origin(self) -> bool:
         origin = self.headers.get("Origin")
