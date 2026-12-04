@@ -42,6 +42,27 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(preferences["report_updates"], 0)
         self.platform.remove_address(self.citizen, address["id"])
 
+    def test_settings_reject_non_boolean_flags(self):
+        with self.assertRaises(DomainError):
+            self.platform.add_address(self.citizen, {
+                "label": "Home", "address": "12 Civic Road", "primary": "false",
+            })
+        with self.assertRaises(DomainError):
+            self.platform.update_notification_preferences(
+                self.citizen, {"reportUpdates": "false"}
+            )
+        with self.assertRaises(DomainError):
+            self.platform.update_department(self.admin, "Roads", {"active": "false"})
+        with self.assertRaises(DomainError):
+            self.platform.set_department_region(self.admin, "Roads", {
+                "regionName": "North",
+                "minLat": 16.4,
+                "maxLat": 16.6,
+                "minLon": 80.4,
+                "maxLon": 80.7,
+                "active": "false",
+            })
+
     def test_device_lifecycle(self):
         device = self.platform.register_device(self.citizen, "Office PC", "device-fingerprint-unique-001")
         devices = self.platform.devices(self.citizen)

@@ -597,7 +597,7 @@ class CivicFlowPlatform:
         lat, lon = self._coords(payload.get("latitude"), payload.get("longitude"))
         now = platform_now()
         address_id = f"ADDR-{secrets.token_hex(8)}"
-        make_primary = bool(payload.get("primary", False))
+        make_primary = self._boolean(payload, "primary", False)
         with transaction(self.database_path) as connection:
             if make_primary:
                 connection.execute("UPDATE address_book SET is_primary=0 WHERE user_id=?", (actor["id"],))
@@ -617,7 +617,7 @@ class CivicFlowPlatform:
                 connection.execute("UPDATE address_book SET is_primary=1 WHERE id=(SELECT id FROM address_book WHERE user_id=? ORDER BY created_at LIMIT 1)", (actor["id"],))
 
     def update_notification_preferences(self, actor: dict, payload: dict) -> dict:
-        fields = {key: int(bool(payload.get(key, True))) for key in ("reportUpdates", "assignments", "escalations", "feedback", "system")}
+        fields = {key: int(self._boolean(payload, key, True)) for key in ("reportUpdates", "assignments", "escalations", "feedback", "system")}
         now = platform_now()
         with transaction(self.database_path) as connection:
             connection.execute(
@@ -795,7 +795,7 @@ class CivicFlowPlatform:
             name = str(payload.get("name", row["name"])).strip()
             description = str(payload.get("description", row["description"])).strip()
             sla = int(payload.get("slaHours", row["sla_hours"]))
-            active = int(bool(payload.get("active", bool(row["active"]))))
+            active = int(self._boolean(payload, "active", bool(row["active"])))
             if not 2 <= len(name) <= 60 or not 8 <= len(description) <= 160 or not 1 <= sla <= 8760:
                 raise DomainError("Department configuration is invalid.")
             if name.casefold() != row["name"].casefold():
@@ -837,7 +837,7 @@ class CivicFlowPlatform:
             self._require_department(connection, department)
             connection.execute(
                 "INSERT OR REPLACE INTO department_regions(id, department, region_name, min_lat, max_lat, min_lon, max_lon, active, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT created_at FROM department_regions WHERE id=?), ?))",
-                (region_id, department, name, *bounds, int(bool(payload.get("active", True))), region_id, platform_now()),
+                (region_id, department, name, *bounds, int(self._boolean(payload, "active", True)), region_id, platform_now()),
             )
         return {"id": region_id, "department": department, "regionName": name, "minLat": bounds[0], "maxLat": bounds[1], "minLon": bounds[2], "maxLon": bounds[3]}
 
@@ -1387,6 +1387,13 @@ class CivicFlowPlatform:
     def _ensure_positive(value: int) -> None:
         if value <= 0:
             raise DomainError("Value must be positive.")
+
+    @staticmethod
+    def _boolean(payload: dict, key: str, default: bool) -> bool:
+        value = payload.get(key, default)
+        if not isinstance(value, bool):
+            raise DomainError(f"{key} must be a boolean.")
+        return value
 
     @staticmethod
     def _ensure_limit(limit: int) -> None:
