@@ -72,6 +72,17 @@ class CivicFlowHTTPTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_unknown_decision_policy_returns_404(self) -> None:
+        status, _, _ = self.request("/api/auth/demo", "POST", {"role": "admin"})
+        self.assertEqual(status, 200)
+        status, body, _ = self.request(
+            "/api/decisions/evaluate",
+            "POST",
+            {"domain": "nonexistent_domain", "policyIndex": 1, "context": {}},
+        )
+        self.assertEqual(status, 404)
+        self.assertIn(b"Unknown decision policy", body)
+
 
 if __name__ == "__main__":
     unittest.main()

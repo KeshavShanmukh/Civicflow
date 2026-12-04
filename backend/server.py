@@ -212,7 +212,9 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
 
             user = self._require_session()
             if route == "/api/decisions/evaluate":
-                domain = str(body.get("domain", ""))
+                domain = body.get("domain", "")
+                if not isinstance(domain, str) or not domain.strip():
+                    raise DomainError("domain is required.")
                 try:
                     policy_index = int(body.get("policyIndex"))
                 except (TypeError, ValueError):
@@ -220,7 +222,10 @@ class CivicFlowHandler(BaseHTTPRequestHandler):
                 context = body.get("context", {})
                 if not isinstance(context, dict):
                     raise DomainError("context must be an object.")
-                return self._json(HTTPStatus.OK, DecisionService().evaluate(domain, policy_index, context))
+                try:
+                    return self._json(HTTPStatus.OK, DecisionService().evaluate(domain.strip(), policy_index, context))
+                except KeyError as error:
+                    raise DomainError("Unknown decision policy.", 404) from error
             if route == "/api/reports":
                 result = self.service.create_report(user, body)
                 return self._json(HTTPStatus.CREATED, result)
